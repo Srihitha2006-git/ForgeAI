@@ -32,61 +32,61 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            .csrf(AbstractHttpConfigurer::disable)
-            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .exceptionHandling(exceptions -> exceptions
-                .authenticationEntryPoint((request, response, authException) -> {
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    response.setContentType("application/json");
-                    response.getWriter().write("{\"error\": \"Unauthorized: Missing or invalid token.\"}");
-                })
-                .accessDeniedHandler((request, response, accessDeniedException) -> {
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                    response.setContentType("application/json");
-                    response.getWriter().write("{\"error\": \"Forbidden: Access denied.\"}");
-                })
-            )
-            .authorizeHttpRequests(auth -> auth
-                // Public authentication endpoints
-                .requestMatchers("/api/auth/**").permitAll()
+                .csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"error\": \"Unauthorized: Missing or invalid token.\"}");
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"error\": \"Forbidden: Access denied.\"}");
+                        }))
+                .authorizeHttpRequests(auth -> auth
+                        // Public authentication endpoints
+                        .requestMatchers("/api/auth/**").permitAll()
 
-                // Public health check endpoints
-                .requestMatchers("/api/health/**").permitAll()
+                        // Public health check endpoints
+                        .requestMatchers("/api/health/**").permitAll()
 
-                // Public product browsing endpoints
-                .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
+                        // Public product browsing endpoints
+                        .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
 
-                // Public AI Chatbot & Product Q&A endpoints (Phase 5A & 5C)
-                .requestMatchers(HttpMethod.POST, "/api/chat", "/api/chat/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/products/*/qa", "/api/products/*/chat", "/api/products/*/ask",
-                                                  "/api/products/{id}/qa", "/api/products/{id}/chat", "/api/products/{id}/ask").permitAll()
+                        // Public AI Chatbot & Product Q&A endpoints (Phase 5A & 5C)
+                        .requestMatchers(HttpMethod.POST, "/api/chat", "/api/chat/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/products/*/qa", "/api/products/*/chat",
+                                "/api/products/*/ask",
+                                "/api/products/{id}/qa", "/api/products/{id}/chat", "/api/products/{id}/ask")
+                        .permitAll()
 
-                // Inventory read endpoints retain intended public access
-                .requestMatchers(HttpMethod.GET, "/api/inventory/**").permitAll()
+                        // Inventory read endpoints retain intended public access
+                        .requestMatchers(HttpMethod.GET, "/api/inventory/**").permitAll()
 
-                // Inventory mutation endpoints require ADMIN
-                .requestMatchers(HttpMethod.PUT, "/api/inventory/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/inventory/**").hasRole("ADMIN")
+                        // Inventory mutation endpoints require ADMIN
+                        .requestMatchers(HttpMethod.PUT, "/api/inventory/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/inventory/**").hasRole("ADMIN")
 
-                // Product mutation endpoints require ADMIN
-                .requestMatchers(HttpMethod.POST, "/api/products/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/api/products/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.PATCH, "/api/products/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/products/**").hasRole("ADMIN")
+                        // Product mutation endpoints require ADMIN
+                        .requestMatchers(HttpMethod.POST, "/api/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/products/**").hasRole("ADMIN")
 
-                // Admin-only endpoints require ADMIN
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // Admin-only endpoints require ADMIN
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
-                // Customer-specific APIs require appropriate authorization
-                .requestMatchers("/api/cart/**", "/api/wishlist/**", "/api/addresses/**",
-                                 "/api/checkout/**", "/api/payments/**", "/api/orders/**")
-                    .hasAnyRole("CUSTOMER", "ADMIN")
+                        // Customer-specific APIs require appropriate authorization
+                        .requestMatchers("/api/cart/**", "/api/wishlist/**", "/api/addresses/**",
+                                "/api/checkout/**", "/api/payments/**", "/api/orders/**")
+                        .hasAnyRole("CUSTOMER", "ADMIN")
 
-                // Any other request requires authentication
-                .anyRequest().authenticated()
-            )
-            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                        // Any other request requires authentication
+                        .anyRequest().authenticated())
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
@@ -94,7 +94,9 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173"));
+        configuration.setAllowedOrigins(
+                Arrays.asList("http://localhost:5173",
+                        "[https://forge-ai-snowy.vercel.app](https://forge-ai-snowy.vercel.app)"));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);

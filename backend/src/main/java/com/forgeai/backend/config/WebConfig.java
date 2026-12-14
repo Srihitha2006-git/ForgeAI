@@ -19,7 +19,8 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOrigins("http://localhost:5173")
+                .allowedOrigins("http://localhost:5173",
+                        "[https://forge-ai-snowy.vercel.app/](https://forge-ai-snowy.vercel.app/)")
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true);
@@ -28,6 +29,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(jwtAuthenticationInterceptor)
-                .addPathPatterns("/api/cart/**", "/api/wishlist/**", "/api/addresses/**", "/api/checkout/**", "/api/payments/**", "/api/orders/**");
+                .addPathPatterns("/api/cart/**", "/api/wishlist/**", "/api/addresses/**", "/api/checkout/**",
+                        "/api/payments/**", "/api/orders/**");
     }
 }
