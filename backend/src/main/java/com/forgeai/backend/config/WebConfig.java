@@ -19,8 +19,8 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOrigins("http://localhost:5173",
-                        "[https://forge-ai-snowy.vercel.app/](https://forge-ai-snowy.vercel.app/)")
+                .allowedOriginPatterns("http://localhost:5173",
+                        "https://forge-bllbp7iy7-srihitha.vercel.app")
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true);
