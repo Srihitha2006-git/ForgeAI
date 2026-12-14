@@ -129,9 +129,9 @@ export default function ProductCard({ product, onProductClick, token, onAuthTrig
             className="card-heart-btn"
             onClick={handleWishlistToggle}
             style={{
-              background: 'rgba(7, 9, 14, 0.75)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
-              color: isWishlisted ? '#ef4444' : 'var(--text-secondary)',
+              background: 'rgba(255, 255, 255, 0.92)',
+              border: '1px solid rgba(226, 232, 240, 0.9)',
+              color: isWishlisted ? '#ef4444' : '#64748b',
               width: '32px',
               height: '32px',
               borderRadius: '50%',
@@ -141,7 +141,7 @@ export default function ProductCard({ product, onProductClick, token, onAuthTrig
               cursor: 'pointer',
               transition: 'all 0.2s',
               backdropFilter: 'blur(4px)',
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)'
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.12)'
             }}
             title={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
           >
@@ -206,7 +206,7 @@ export default function ProductCard({ product, onProductClick, token, onAuthTrig
         <p className="card-description">{description || 'No description provided for this product.'}</p>
         
         {sku && (
-          <span className="status-desc" style={{ fontSize: '0.65rem', color: 'var(--text-muted)', fontFamily: 'monospace', display: 'block', marginBottom: '0.75rem' }}>
+          <span className="status-desc" style={{ fontSize: '0.65rem', color: '#64748b', fontFamily: 'monospace', display: 'block', marginBottom: '0.75rem' }}>
             SKU: {sku}
           </span>
         )}
@@ -221,18 +221,49 @@ export default function ProductCard({ product, onProductClick, token, onAuthTrig
             </span>
           </div>
           
-          <button 
-            className="card-cart-btn" 
-            onClick={handleAddToCart}
-            disabled={isOutOfStock || adding}
-            aria-label={`Add ${name} to cart`}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="9" cy="21" r="1" />
-              <circle cx="20" cy="21" r="1" />
-              <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-            </svg>
-          </button>
+          <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+            <button 
+              className="card-qa-btn" 
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onProductClick) onProductClick(id);
+              }}
+              style={{
+                background: '#eef2ff',
+                border: '1px solid #c7d2fe',
+                color: '#4f46e5',
+                borderRadius: '8px',
+                padding: '0.45rem 0.65rem',
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                transition: 'all 0.2s'
+              }}
+              title={`Ask AI about ${name}`}
+              aria-label={`Ask AI about ${name}`}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+              </svg>
+              <span>Ask AI</span>
+            </button>
+
+            <button 
+              className="card-cart-btn" 
+              onClick={handleAddToCart}
+              disabled={isOutOfStock || adding}
+              aria-label={`Add ${name} to cart`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="9" cy="21" r="1" />
+                <circle cx="20" cy="21" r="1" />
+                <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </div>

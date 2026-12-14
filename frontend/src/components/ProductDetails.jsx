@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { cartService } from '../services/cartService';
 import { wishlistService } from '../services/wishlistService';
+import ProductQaSection from './ProductQaSection';
 
 // Fallback abstract gradients if image fails to load
 const FALLBACK_GRADIENTS = [
@@ -379,9 +380,43 @@ export default function ProductDetails({ productId, apiUrl, onBack, token, onAut
               </svg>
               {isWishlisted ? 'In Wishlist' : 'Add to Wishlist'}
             </button>
+
+            <button 
+              className="details-ask-ai-btn"
+              onClick={() => {
+                document.getElementById('product-qa')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              style={{
+                padding: '0.9rem 1.4rem',
+                background: 'rgba(79, 70, 229, 0.1)',
+                border: '1px solid rgba(79, 70, 229, 0.3)',
+                color: '#818cf8',
+                borderRadius: '12px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                fontWeight: 600,
+                transition: 'all 0.2s'
+              }}
+              title="Ask AI about this product"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+              </svg>
+              Ask AI
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Product-Specific Q&A Assistant Section (Phase 5C) */}
+      <ProductQaSection 
+        productId={productId} 
+        product={product} 
+        token={token} 
+        onAuthTrigger={onAuthTrigger} 
+      />
     </div>
   );
 }

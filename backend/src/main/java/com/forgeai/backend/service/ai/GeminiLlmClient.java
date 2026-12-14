@@ -35,7 +35,8 @@ public class GeminiLlmClient implements LlmClient {
             ObjectMapper objectMapper) {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
         this.model = (model != null && !model.trim().isEmpty()) ? model.trim() : "gemini-2.0-flash";
-        this.baseUrl = (baseUrl != null && !baseUrl.trim().isEmpty()) ? baseUrl.trim().replaceAll("/+$", "") : "https://generativelanguage.googleapis.com";
+        this.baseUrl = (baseUrl != null && !baseUrl.trim().isEmpty()) ? baseUrl.trim().replaceAll("/+$", "")
+                : "https://generativelanguage.googleapis.com";
         this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 15;
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder()
@@ -64,7 +65,8 @@ public class GeminiLlmClient implements LlmClient {
     @Override
     public String generateResponse(String systemPrompt, List<ChatMessageDto> messages) {
         if (!isConfigured()) {
-            throw new AiConfigurationException("Gemini API key is not configured. Set the GEMINI_API_KEY environment variable.");
+            throw new AiConfigurationException(
+                    "Gemini API key is not configured. Set the GEMINI_API_KEY environment variable.");
         }
 
         try {
@@ -73,11 +75,13 @@ public class GeminiLlmClient implements LlmClient {
             // 1. System instruction
             if (systemPrompt != null && !systemPrompt.trim().isEmpty()) {
                 Map<String, Object> systemPart = Collections.singletonMap("text", systemPrompt.trim());
-                Map<String, Object> systemInstruction = Collections.singletonMap("parts", Collections.singletonList(systemPart));
+                Map<String, Object> systemInstruction = Collections.singletonMap("parts",
+                        Collections.singletonList(systemPart));
                 payload.put("systemInstruction", systemInstruction);
             }
 
-            // 2. Chat contents with alternating user/model turns (strict Gemini requirement)
+            // 2. Chat contents with alternating user/model turns (strict Gemini
+            // requirement)
             List<Map<String, Object>> contents = new ArrayList<>();
             String lastRole = null;
             List<Map<String, Object>> currentParts = null;
@@ -125,7 +129,8 @@ public class GeminiLlmClient implements LlmClient {
 
             String requestBody = objectMapper.writeValueAsString(payload);
 
-            // Models to attempt: primary model first, followed by resilient fallbacks if 404 occurs
+            // Models to attempt: primary model first, followed by resilient fallbacks if
+            // 404 occurs
             List<String> modelsToTry = new ArrayList<>();
             modelsToTry.add(this.model);
             if (!modelsToTry.contains("gemini-2.0-flash")) {
@@ -163,7 +168,8 @@ public class GeminiLlmClient implements LlmClient {
                         }
                         JsonNode finishReason = candidate.path("finishReason");
                         if (!finishReason.isMissingNode()) {
-                            throw new AiUpstreamException("Gemini generation finished with status: " + finishReason.asText());
+                            throw new AiUpstreamException(
+                                    "Gemini generation finished with status: " + finishReason.asText());
                         }
                     }
                     throw new AiUpstreamException("Gemini returned empty or unexpected candidate format.");
@@ -180,9 +186,11 @@ public class GeminiLlmClient implements LlmClient {
             }
 
             if (response.statusCode() == 429) {
-                throw new AiUpstreamException("Gemini API rate limit exceeded. Please wait a moment before trying again.");
+                throw new AiUpstreamException(
+                        "Gemini API rate limit exceeded. Please wait a moment before trying again.");
             } else if (response.statusCode() == 401 || response.statusCode() == 403) {
-                throw new AiUpstreamException("Gemini authentication failed (HTTP " + response.statusCode() + "). Check GEMINI_API_KEY validity.");
+                throw new AiUpstreamException("Gemini authentication failed (HTTP " + response.statusCode()
+                        + "). Check GEMINI_API_KEY validity.");
             } else {
                 String errorDetail = "HTTP " + response.statusCode();
                 try {
@@ -200,7 +208,8 @@ public class GeminiLlmClient implements LlmClient {
         } catch (AiConfigurationException | AiTimeoutException | AiUpstreamException e) {
             throw e;
         } catch (Exception e) {
-            String safeMsg = (e.getMessage() != null) ? e.getMessage().replaceAll("key=[^&\\s]+", "key=REDACTED") : "Unknown network error";
+            String safeMsg = (e.getMessage() != null) ? e.getMessage().replaceAll("key=[^&\\s]+", "key=REDACTED")
+                    : "Unknown network error";
             throw new AiUpstreamException("Failed to communicate with Gemini API: " + safeMsg, e);
         }
     }

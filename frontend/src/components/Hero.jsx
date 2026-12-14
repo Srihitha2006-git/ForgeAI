@@ -54,7 +54,7 @@ export default function Hero({ onShopNow, onExploreProducts }) {
           {/* Hero Main Heading */}
           <h1 className="hero-title">
             Everything You Need <br />
-            <span className="hero-title-highlight">for Your Kitchen</span>
+            <span className="hero-title-highlight">for Your Kitchen and Everyday Products</span>
           </h1>
 
           {/* Hero Subtitle */}

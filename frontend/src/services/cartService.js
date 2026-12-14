@@ -21,6 +21,7 @@ export const cartService = {
       { productId, quantity },
       { headers: getHeaders() }
     );
+    window.dispatchEvent(new CustomEvent('cart-updated', { detail: response.data }));
     return response.data;
   },
 
@@ -30,6 +31,7 @@ export const cartService = {
       { quantity },
       { headers: getHeaders() }
     );
+    window.dispatchEvent(new CustomEvent('cart-updated', { detail: response.data }));
     return response.data;
   },
 
@@ -37,6 +39,7 @@ export const cartService = {
     const response = await axios.delete(`${API_URL}/api/cart/items/${itemId}`, {
       headers: getHeaders()
     });
+    window.dispatchEvent(new CustomEvent('cart-updated', { detail: response.data }));
     return response.data;
   },
 
@@ -44,6 +47,7 @@ export const cartService = {
     const response = await axios.delete(`${API_URL}/api/cart`, {
       headers: getHeaders()
     });
+    window.dispatchEvent(new CustomEvent('cart-updated', { detail: response.data }));
     return response.data;
   }
 };

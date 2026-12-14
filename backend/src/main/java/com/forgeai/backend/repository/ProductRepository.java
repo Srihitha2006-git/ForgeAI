@@ -23,4 +23,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     java.util.Optional<Product> findBySku(String sku);
 
     boolean existsBySku(String sku);
+
+    @Query("SELECT p FROM Product p WHERE p.active = true OR p.active IS NULL")
+    List<Product> findAllActive();
 }

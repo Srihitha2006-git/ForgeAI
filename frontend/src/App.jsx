@@ -435,7 +435,15 @@ export default function App() {
 
       {/* ForgeAI AI Shopping Assistant Chatbot (Customer Facing) */}
       {!route.page.startsWith('admin') && (
-        <Chatbot />
+        <Chatbot 
+          token={token}
+          user={user}
+          onAuthTrigger={() => setIsAuthModalOpen(true)}
+          onCartCountChange={(count) => setCartCount(count)}
+          onShowToast={showToast}
+          activeProductId={route.page === 'details' ? route.productId : null}
+          onNavigateTo={navigateTo}
+        />
       )}
 
       {/* Toast Notification Container */}

@@ -2,9 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { chatService } from '../services/chatService';
 
 const STARTER_PROMPTS = [
-  'Help me explore the store.',
-  'How can I track my order?',
-  'What can I do on ForgeAI?'
+  'Can you provide the link for the Non-Stick Frying Pan?',
+  'Add Wooden Study Table to my cart',
+  'What is the price of the Stainless Steel Cookware Set?'
 ];
 
 const INITIAL_MESSAGE = {
@@ -19,7 +19,58 @@ function formatCurrentTime() {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-export default function Chatbot() {
+function renderMessageContent(text, onNavigateTo) {
+  if (!text) return null;
+
+  // Split on markdown links like [View Product →](/products/2) or [Text](/products/:id)
+  const regex = /\[([^\]]+)\]\((\/products\/\d+)\)/g;
+  const elements = [];
+  let lastIdx = 0;
+  let match;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIdx) {
+      elements.push(text.substring(lastIdx, match.index));
+    }
+    const label = match[1];
+    const targetUrl = match[2];
+    elements.push(
+      <a
+        key={`link-${match.index}`}
+        href={targetUrl}
+        className="chatbot-inline-product-link"
+        onClick={(e) => {
+          e.preventDefault();
+          if (onNavigateTo) {
+            onNavigateTo(targetUrl);
+          } else {
+            window.history.pushState({}, '', targetUrl);
+            window.dispatchEvent(new Event('popstate'));
+          }
+        }}
+      >
+        {label}
+      </a>
+    );
+    lastIdx = regex.lastIndex;
+  }
+
+  if (lastIdx < text.length) {
+    elements.push(text.substring(lastIdx));
+  }
+
+  return elements.length > 0 ? elements : text;
+}
+
+export default function Chatbot({
+  token = null,
+  user = null,
+  onAuthTrigger = null,
+  onCartCountChange = null,
+  onShowToast = null,
+  activeProductId = null,
+  onNavigateTo = null
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([INITIAL_MESSAGE]);
   const [input, setInput] = useState('');
@@ -62,10 +113,10 @@ export default function Chatbot() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  const handleSendMessage = async (textToSend) => {
+  const handleSendMessage = async (textToSend, targetProductId = null) => {
     const messageText = (textToSend || input).trim();
 
-    // Empty validation
+    // Empty validation or already processing
     if (!messageText || isLoading) {
       return;
     }
@@ -89,17 +140,39 @@ export default function Chatbot() {
     setInput('');
     setIsLoading(true);
 
+    const clientRequestId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    const effectiveProductId = targetProductId || activeProductId || null;
+
     try {
-      const data = await chatService.sendMessage(messageText, conversationId);
+      const data = await chatService.sendMessage(messageText, conversationId, effectiveProductId, clientRequestId);
 
       if (data.conversationId) {
         setConversationId(data.conversationId);
+      }
+
+      // 1. Sync cart state if a shopping action modified the cart
+      if (data.cartUpdated || (data.action && data.action.status === 'SUCCESS')) {
+        const newCartCount = data.cartCount !== undefined ? data.cartCount : (data.action ? data.action.cartCount : null);
+        if (newCartCount !== null && onCartCountChange) {
+          onCartCountChange(newCartCount);
+        }
+        window.dispatchEvent(new CustomEvent('cart-updated', { detail: { cartCount: newCartCount } }));
+        if (onShowToast) {
+          onShowToast(`Added to cart: ${data.action?.productName || 'Item'}`);
+        }
+        if (data.action?.showCart && onNavigateTo) {
+          onNavigateTo('/cart');
+        }
       }
 
       const assistantMessage = {
         id: `reply-msg-${messageIdCounter.current++}`,
         sender: 'assistant',
         text: data.reply || "I'm here to help with any questions about ForgeAI!",
+        action: data.action || null,
+        requiresAuth: !!(data.requiresAuth || (data.action && data.action.status === 'AUTH_REQUIRED')),
+        suggestedProducts: data.suggestedProducts || data.action?.suggestedProducts || null,
+        productLinks: data.productLinks || null,
         time: formatCurrentTime()
       };
 
@@ -169,7 +242,6 @@ export default function Chatbot() {
         >
           <div className="chatbot-fab-pulse"></div>
           <svg className="chatbot-fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            {/* AI sparkle/bot icon */}
             <path d="M12 2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2 2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" />
             <rect x="4" y="6" width="16" height="12" rx="3" />
             <circle cx="9" cy="12" r="1.5" fill="currentColor" />
@@ -254,7 +326,109 @@ export default function Chatbot() {
                   </div>
                 )}
                 <div className={`chatbot-bubble ${msg.sender === 'user' ? 'user-bubble' : 'assistant-bubble'}`}>
-                  <p className="chatbot-bubble-text">{msg.text}</p>
+                  <div className="chatbot-bubble-text">
+                    {renderMessageContent(msg.text, onNavigateTo)}
+                  </div>
+
+                  {/* SUCCESS BADGE */}
+                  {msg.action && msg.action.status === 'SUCCESS' && (
+                    <div className="chatbot-action-success-pill">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      <span>Cart updated • {msg.action.quantity} × {msg.action.productName}</span>
+                    </div>
+                  )}
+
+                  {/* CLICKABLE PRODUCT LINKS (Phase 5) */}
+                  {msg.productLinks && msg.productLinks.length > 0 && (
+                    <div className="chatbot-product-links-group">
+                      {msg.productLinks.map((p) => {
+                        const productUrl = p.url || `/products/${p.id}`;
+                        const inStock = p.inStock !== false && (p.stockQuantity == null || p.stockQuantity > 0);
+                        const availabilityLabel = p.stockStatus || (inStock ? 'In stock' : 'Out of stock');
+                        return (
+                          <div key={p.id} className="chatbot-product-card">
+                            <div className="chatbot-product-card-header">
+                              <span className="chatbot-product-name">{p.name}</span>
+                              <span className="chatbot-product-price">₹{p.price}</span>
+                            </div>
+                            <div className="chatbot-product-card-body">
+                              <span className={`chatbot-product-stock-tag ${inStock ? 'in-stock' : 'out-of-stock'}`}>
+                                <span className="stock-dot"></span>
+                                {availabilityLabel}
+                              </span>
+                              {p.brand && <span className="chatbot-product-brand">{p.brand}</span>}
+                            </div>
+                            <div className="chatbot-product-card-actions">
+                              <a
+                                href={productUrl}
+                                className="chatbot-view-product-btn"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  if (onNavigateTo) {
+                                    onNavigateTo(productUrl);
+                                  } else {
+                                    window.history.pushState({}, '', productUrl);
+                                    window.dispatchEvent(new Event('popstate'));
+                                  }
+                                }}
+                                aria-label={`View details for ${p.name}`}
+                              >
+                                <span>View Product</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <line x1="5" y1="12" x2="19" y2="12" />
+                                  <polyline points="12 5 19 12 12 19" />
+                                </svg>
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* AUTH REQUIRED BUTTON */}
+                  {msg.requiresAuth && onAuthTrigger && (
+                    <div className="chatbot-auth-prompt">
+                      <button
+                        type="button"
+                        className="chatbot-auth-prompt-btn"
+                        onClick={() => onAuthTrigger()}
+                        aria-label="Log in to add this item to your cart"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                          <polyline points="10 17 15 12 10 7" />
+                          <line x1="15" y1="12" x2="3" y2="12" />
+                        </svg>
+                        Log In to Add to Cart
+                      </button>
+                    </div>
+                  )}
+
+                  {/* DISAMBIGUATION CHOICES */}
+                  {msg.suggestedProducts && msg.suggestedProducts.length > 0 && (
+                    <div className="chatbot-suggestions-container">
+                      <span className="chatbot-suggestions-title">Matching products:</span>
+                      <div className="chatbot-suggestions-chips">
+                        {msg.suggestedProducts.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className="chatbot-suggestion-chip"
+                            onClick={() => handleSendMessage(`Add ${p.name} to my cart`, p.id)}
+                            disabled={isLoading}
+                            title={`Add ${p.name} to cart`}
+                          >
+                            <span className="chip-name">{p.name}</span>
+                            <span className="chip-price">₹{p.price}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <span className="chatbot-bubble-time">{msg.time}</span>
                 </div>
               </div>
@@ -263,7 +437,7 @@ export default function Chatbot() {
             {/* STARTER PROMPTS (shown if only initial message is present) */}
             {messages.length === 1 && !isLoading && (
               <div className="chatbot-starter-container">
-                <span className="chatbot-starter-label">Suggested questions:</span>
+                <span className="chatbot-starter-label">Try asking:</span>
                 <div className="chatbot-starter-chips">
                   {STARTER_PROMPTS.map((prompt, idx) => (
                     <button

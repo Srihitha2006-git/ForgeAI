@@ -39,6 +39,12 @@ export default function CartPage({ onBack, onProductClick, onCartCountChange, on
 
   useEffect(() => {
     fetchCart();
+
+    const handleCartSync = () => {
+      fetchCart();
+    };
+    window.addEventListener('cart-updated', handleCartSync);
+    return () => window.removeEventListener('cart-updated', handleCartSync);
   }, []);
 
   const handleUpdateQuantity = async (item, newQuantity) => {

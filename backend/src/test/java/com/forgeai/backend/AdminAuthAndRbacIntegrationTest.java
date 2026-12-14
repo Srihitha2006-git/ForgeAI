@@ -31,6 +31,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.test.context.TestPropertySource(properties = {
+    "auth.email-verification.enabled=false",
+    "auth.registration.gmail-only=false"
+})
 public class AdminAuthAndRbacIntegrationTest {
 
     @Autowired

@@ -26,7 +26,16 @@ export default function ProductCatalog({ apiUrl, onProductClick, token, onAuthTr
     try {
       const response = await axios.get(`${apiUrl}/api/products`);
       if (Array.isArray(response.data)) {
-        setProducts(response.data);
+        // Deduplicate products by unique id and filter out inactive products
+        const seenIds = new Set();
+        const uniqueProducts = [];
+        for (const p of response.data) {
+          if (p && p.id && !seenIds.has(p.id) && p.active !== false) {
+            seenIds.add(p.id);
+            uniqueProducts.push(p);
+          }
+        }
+        setProducts(uniqueProducts);
       } else {
         setProducts([]);
         console.warn('Backend returned non-array product list:', response.data);

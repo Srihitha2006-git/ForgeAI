@@ -50,6 +50,9 @@ public class AdminOrderManagementIntegrationTest {
     private InventoryRepository inventoryRepository;
 
     @Autowired
+    private InventoryTransactionRepository inventoryTransactionRepository;
+
+    @Autowired
     private AddressRepository addressRepository;
 
     @Autowired
@@ -148,6 +151,17 @@ public class AdminOrderManagementIntegrationTest {
         if (testProduct != null && testProduct.getId() != null) {
             inventoryRepository.deleteByProductId(testProduct.getId());
             productRepository.deleteById(testProduct.getId());
+        }
+        List<Product> testCancelProducts = productRepository.findAll().stream()
+                .filter(p -> p.getSku() != null && (p.getSku().startsWith("SKU-RST-") || p.getSku().startsWith("SKU-TEST-RST-")))
+                .toList();
+        for (Product p : testCancelProducts) {
+            orderItemRepository.deleteAll(orderItemRepository.findAll().stream()
+                    .filter(oi -> oi.getProduct() != null && oi.getProduct().getId().equals(p.getId()))
+                    .toList());
+            inventoryTransactionRepository.deleteByProductId(p.getId());
+            inventoryRepository.deleteByProductId(p.getId());
+            productRepository.delete(p);
         }
     }
 
@@ -364,13 +378,13 @@ public class AdminOrderManagementIntegrationTest {
         String adminToken = JwtUtil.generateToken(testAdmin.getId(), testAdmin.getEmail(), Role.ADMIN.name());
 
         Product productForCancel = new Product(
-                "Restock Monitor",
+                "Test Restock Verification Item",
                 "Testing restocking",
                 new BigDecimal("500.00"),
                 20,
                 ProductCategory.OFFICE_ENTERPRISE,
                 "ForgeAI",
-                "SKU-RST-" + System.currentTimeMillis(),
+                "SKU-TEST-RST-" + System.currentTimeMillis(),
                 null
         );
         productForCancel.setActive(true);
@@ -389,36 +403,51 @@ public class AdminOrderManagementIntegrationTest {
         order.setTotalAmount(new BigDecimal("1000.00"));
         order.setRazorpayOrderId("order_can_1");
         order.setRazorpayPaymentId("pay_can_1");
-        order = orderRepository.save(order);
+        final Order savedOrder = orderRepository.save(order);
 
-        OrderItem item = new OrderItem(order, productForCancel, 2, new BigDecimal("500.00"), new BigDecimal("1000.00"));
+        OrderItem item = new OrderItem(savedOrder, productForCancel, 2, new BigDecimal("500.00"), new BigDecimal("1000.00"));
         orderItemRepository.save(item);
-        order.setOrderItems(List.of(item));
+        savedOrder.setOrderItems(List.of(item));
 
-        int availableBefore = inventoryRepository.findByProductId(productForCancel.getId()).get().getAvailableStock();
+        try {
+            int availableBefore = inventoryRepository.findByProductId(productForCancel.getId()).get().getAvailableStock();
 
-        // Cancel order
-        mockMvc.perform(patch("/api/admin/orders/" + order.getId() + "/status")
-                .header("Authorization", "Bearer " + adminToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(new UpdateOrderStatusRequest("CANCELLED", "Customer requested cancellation"))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status", is("CANCELLED")));
+            // Cancel order
+            mockMvc.perform(patch("/api/admin/orders/" + savedOrder.getId() + "/status")
+                    .header("Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new UpdateOrderStatusRequest("CANCELLED", "Customer requested cancellation"))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status", is("CANCELLED")));
 
-        // Verify inventory increased by 2
-        Inventory updatedInv = inventoryRepository.findByProductId(productForCancel.getId()).get();
-        assertEquals(availableBefore + 2, updatedInv.getAvailableStock());
+            // Verify inventory increased by 2
+            Inventory updatedInv = inventoryRepository.findByProductId(productForCancel.getId()).get();
+            assertEquals(availableBefore + 2, updatedInv.getAvailableStock());
 
-        // Attempting to cancel again should be rejected with 400 Bad Request
-        mockMvc.perform(patch("/api/admin/orders/" + order.getId() + "/status")
-                .header("Authorization", "Bearer " + adminToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(new UpdateOrderStatusRequest("CANCELLED", "Double cancellation"))))
-                .andExpect(status().isBadRequest());
+            // Attempting to cancel again should be rejected with 400 Bad Request
+            mockMvc.perform(patch("/api/admin/orders/" + savedOrder.getId() + "/status")
+                    .header("Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new UpdateOrderStatusRequest("CANCELLED", "Double cancellation"))))
+                    .andExpect(status().isBadRequest());
 
-        // Verify stock was not restocked twice
-        Inventory doubleCheckInv = inventoryRepository.findByProductId(productForCancel.getId()).get();
-        assertEquals(availableBefore + 2, doubleCheckInv.getAvailableStock());
+            // Verify stock was not restocked twice
+            Inventory doubleCheckInv = inventoryRepository.findByProductId(productForCancel.getId()).get();
+            assertEquals(availableBefore + 2, doubleCheckInv.getAvailableStock());
+        } finally {
+            if (savedOrder.getId() != null) {
+                orderTrackingRepository.deleteAll(orderTrackingRepository.findByOrderOrderByCreatedAtAsc(savedOrder));
+                orderItemRepository.deleteAll(orderItemRepository.findAll().stream()
+                        .filter(oi -> oi.getOrder() != null && oi.getOrder().getId().equals(savedOrder.getId()))
+                        .toList());
+                orderRepository.delete(savedOrder);
+            }
+            if (productForCancel != null && productForCancel.getId() != null) {
+                inventoryTransactionRepository.deleteByProductId(productForCancel.getId());
+                inventoryRepository.deleteByProductId(productForCancel.getId());
+                productRepository.delete(productForCancel);
+            }
+        }
     }
 
     @Test

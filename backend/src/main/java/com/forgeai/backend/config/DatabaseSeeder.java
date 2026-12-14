@@ -100,6 +100,26 @@ public class DatabaseSeeder implements CommandLineRunner {
         // This prevents foreign key violations with orders/order_items when restarting the server.
         if (productRepository.count() > 0) {
             System.out.println("Database already seeded with products. Synchronizing inventory records...");
+
+            // Cleanup any orphaned test products (e.g. SKU-RST-*, SKU-TEST-RST-*, RAG-TEST-*, Restock Monitor) safely
+            try {
+                List<Product> testArtifacts = productRepository.findAll().stream()
+                        .filter(p -> (p.getSku() != null && (p.getSku().startsWith("SKU-RST-") || p.getSku().startsWith("SKU-TEST-RST-") || p.getSku().startsWith("RAG-TEST-") || p.getSku().startsWith("SKU-ORD-")))
+                                || (p.getName() != null && p.getName().trim().equalsIgnoreCase("Restock Monitor")))
+                        .toList();
+                for (Product p : testArtifacts) {
+                    jdbcTemplate.update("DELETE FROM order_items WHERE product_id = ?", p.getId());
+                    jdbcTemplate.update("DELETE FROM wishlist_items WHERE product_id = ?", p.getId());
+                    jdbcTemplate.update("DELETE FROM cart_items WHERE product_id = ?", p.getId());
+                    jdbcTemplate.update("DELETE FROM inventory_transactions WHERE product_id = ?", p.getId());
+                    jdbcTemplate.update("DELETE FROM inventory WHERE product_id = ?", p.getId());
+                    productRepository.delete(p);
+                    System.out.println("Cleaned up test product artifact: " + p.getName() + " (" + p.getSku() + ")");
+                }
+            } catch (Exception e) {
+                System.out.println("Test product cleanup notice: " + e.getMessage());
+            }
+
             List<Product> existingProducts = productRepository.findAll();
             for (Product p : existingProducts) {
                 inventoryService.getOrCreateInventory(p);

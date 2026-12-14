@@ -1,9 +1,14 @@
 package com.forgeai.backend.controller;
 
+import com.forgeai.backend.dto.ProductQaRequest;
+import com.forgeai.backend.dto.ProductQaResponse;
 import com.forgeai.backend.dto.UpdateInventoryRequest;
 import com.forgeai.backend.entity.Product;
+import com.forgeai.backend.exception.*;
 import com.forgeai.backend.repository.ProductRepository;
 import com.forgeai.backend.service.InventoryService;
+import com.forgeai.backend.service.ProductQaService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,11 +26,17 @@ public class ProductController {
 
     private final ProductRepository productRepository;
     private final InventoryService inventoryService;
+    private final ProductQaService productQaService;
 
     @Autowired
-    public ProductController(ProductRepository productRepository, InventoryService inventoryService) {
+    public ProductController(ProductRepository productRepository, InventoryService inventoryService, ProductQaService productQaService) {
         this.productRepository = productRepository;
         this.inventoryService = inventoryService;
+        this.productQaService = productQaService;
+    }
+
+    public ProductController(ProductRepository productRepository, InventoryService inventoryService) {
+        this(productRepository, inventoryService, null);
     }
 
     @PostMapping
@@ -70,8 +81,9 @@ public class ProductController {
     }
 
     @GetMapping
-    public ResponseEntity<List<Product>> getAllProducts() {
-        List<Product> products = productRepository.findAll();
+    public ResponseEntity<List<Product>> getAllProducts(
+            @RequestParam(value = "activeOnly", required = false, defaultValue = "true") boolean activeOnly) {
+        List<Product> products = activeOnly ? productRepository.findAllActive() : productRepository.findAll();
         return ResponseEntity.ok(products);
     }
 
@@ -141,6 +153,60 @@ public class ProductController {
         Map<String, String> response = new HashMap<>();
         response.put("message", "Product deleted successfully.");
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping(value = {"/{id}/qa", "/{id}/chat"})
+    public ResponseEntity<?> askProductQuestion(
+            @PathVariable Long id,
+            @RequestBody(required = false) ProductQaRequest request,
+            HttpServletRequest httpRequest) {
+        if (request == null) {
+            return ResponseEntity.badRequest().body(createErrorResponse("Invalid request body."));
+        }
+
+        String question = request.resolveQuestion();
+        if (question == null || question.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(createErrorResponse("Question cannot be empty."));
+        }
+
+        if (productQaService == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(createErrorResponse("Product Q&A service is not available."));
+        }
+
+        String clientIp = resolveClientIp(httpRequest);
+
+        try {
+            ProductQaResponse response = productQaService.answerProductQuestion(
+                    id, question, request.getConversationId(), clientIp);
+            return ResponseEntity.ok(response);
+        } catch (ProductNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(createErrorResponse(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
+        } catch (ChatRateLimitException e) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(createErrorResponse(e.getMessage()));
+        } catch (AiConfigurationException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(createErrorResponse(e.getMessage()));
+        } catch (AiTimeoutException e) {
+            return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT).body(createErrorResponse(e.getMessage()));
+        } catch (AiUpstreamException e) {
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(createErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(createErrorResponse("An error occurred while answering your product question."));
+        }
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        if (request == null) {
+            return "unknown";
+        }
+        String xfHeader = request.getHeader("X-Forwarded-For");
+        if (xfHeader != null && !xfHeader.isEmpty()) {
+            return xfHeader.split(",")[0].trim();
+        }
+        return request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
     }
 
     private Map<String, String> createErrorResponse(String message) {

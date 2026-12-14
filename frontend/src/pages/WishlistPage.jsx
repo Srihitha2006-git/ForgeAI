@@ -244,13 +244,13 @@ export default function WishlistPage({ onBack, onProductClick, onCartCountChange
                 <p className="card-description">{description || 'No description provided.'}</p>
                 
                 {sku && (
-                  <span className="status-desc" style={{ fontSize: '0.65rem', color: 'var(--text-muted)', fontFamily: 'monospace', display: 'block', marginBottom: '0.75rem' }}>
+                  <span className="status-desc" style={{ fontSize: '0.65rem', color: '#64748b', fontFamily: 'monospace', display: 'block', marginBottom: '0.75rem' }}>
                     SKU: {sku}
                   </span>
                 )}
 
                 {/* Footer Controls */}
-                <div className="card-footer" style={{ borderTop: '1px solid rgba(255, 255, 255, 0.04)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'stretch' }}>
+                <div className="card-footer" style={{ borderTop: '1px solid #f1f5f9', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'stretch' }}>
                   
                   {/* Price & Stock info */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>

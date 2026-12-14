@@ -57,8 +57,10 @@ public class SecurityConfig {
                 // Public product browsing endpoints
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
 
-                // Public AI Chatbot endpoints (Phase 5A)
+                // Public AI Chatbot & Product Q&A endpoints (Phase 5A & 5C)
                 .requestMatchers(HttpMethod.POST, "/api/chat", "/api/chat/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/products/*/qa", "/api/products/*/chat", "/api/products/*/ask",
+                                                  "/api/products/{id}/qa", "/api/products/{id}/chat", "/api/products/{id}/ask").permitAll()
 
                 // Inventory read endpoints retain intended public access
                 .requestMatchers(HttpMethod.GET, "/api/inventory/**").permitAll()
