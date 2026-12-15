@@ -1,21 +1,32 @@
 package com.forgeai.backend.service;
 
-import jakarta.mail.internet.MimeMessage;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 
 @Service
 public class EmailService {
 
     private static final Logger log = LoggerFactory.getLogger(EmailService.class);
+    private static final String BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
-    private final JavaMailSender mailSender;
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
@@ -23,19 +34,25 @@ public class EmailService {
     @Value("${spring.mail.password:}")
     private String mailPassword;
 
+    @Value("${BREVO_API_KEY:}")
+    private String brevoApiKey;
+
     @Value("${auth.email.test-mode:false}")
     private boolean testMode;
 
+    public EmailService() {
+    }
+
     @Autowired
     public EmailService(@Autowired(required = false) JavaMailSender mailSender) {
-        this.mailSender = mailSender;
+        // Kept for compatibility with any existing constructor calls/tests
     }
 
     /**
-     * Checks if Gmail SMTP credentials are configured.
+     * Checks if Brevo API key and sender email are configured.
      */
     public boolean isConfigured() {
-        return mailSender != null && StringUtils.hasText(mailUsername) && StringUtils.hasText(mailPassword);
+        return StringUtils.hasText(brevoApiKey) && StringUtils.hasText(mailUsername);
     }
 
     public boolean isTestMode() {
@@ -62,6 +79,14 @@ public class EmailService {
         this.mailPassword = mailPassword;
     }
 
+    public String getBrevoApiKey() {
+        return brevoApiKey;
+    }
+
+    public void setBrevoApiKey(String brevoApiKey) {
+        this.brevoApiKey = brevoApiKey;
+    }
+
     // In-memory test inspection hooks for automated test verification
     private volatile String lastSentOtpForTesting;
     private volatile String lastRecipientForTesting;
@@ -86,8 +111,7 @@ public class EmailService {
     }
 
     /**
-     * Sends the 6-digit OTP verification email using Gmail SMTP.
-     * Enforces real delivery; never pretends delivery succeeded if unconfigured or failed.
+     * Sends the 6-digit OTP verification email using Brevo's HTTPS API.
      * Note: Never logs the actual OTP code to ensure security.
      */
     public void sendOtpEmail(String recipientEmail, String otp, int expirationMinutes) {
@@ -101,23 +125,39 @@ public class EmailService {
         }
 
         if (!isConfigured()) {
-            log.error("Email verification failed: Gmail SMTP credentials are not configured on the backend (spring.mail.username or spring.mail.password is missing). Cannot send to {}", recipientEmail);
-            throw new IllegalStateException("Gmail SMTP sender credentials are not configured on the backend. Please configure MAIL_USERNAME and MAIL_PASSWORD in backend/.env to send verification emails.");
+            log.error("Email verification failed: BREVO_API_KEY or MAIL_USERNAME is missing on the backend. Cannot send to {}", recipientEmail);
+            throw new IllegalStateException("Email service credentials are not configured on the backend. Please configure BREVO_API_KEY and MAIL_USERNAME to send verification emails.");
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-
-            helper.setFrom(mailUsername, "ForgeAI Security");
-            helper.setTo(recipientEmail);
-            helper.setSubject("ForgeAI — Your Verification Code");
-
             String htmlBody = buildOtpEmailHtml(otp, expirationMinutes);
-            helper.setText(htmlBody, true);
 
-            mailSender.send(message);
-            log.info("Successfully sent OTP verification email via Gmail SMTP to {}", recipientEmail);
+            Map<String, Object> payload = Map.of(
+                    "sender", Map.of("name", "ForgeAI Security", "email", mailUsername),
+                    "to", List.of(Map.of("email", recipientEmail)),
+                    "subject", "ForgeAI — Your Verification Code",
+                    "htmlContent", htmlBody
+            );
+
+            String requestBody = objectMapper.writeValueAsString(payload);
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BREVO_API_URL))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("accept", "application/json")
+                    .header("api-key", brevoApiKey)
+                    .header("content-type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.error("Brevo API returned HTTP {} for {}: {}", response.statusCode(), recipientEmail, response.body());
+                throw new RuntimeException("Brevo API error (HTTP " + response.statusCode() + "): " + response.body());
+            }
+
+            log.info("Successfully sent OTP verification email via Brevo API to {}", recipientEmail);
         } catch (Exception e) {
             log.error("Failed to send OTP email to {}: {}", recipientEmail, e.getMessage());
             throw new RuntimeException("Failed to send verification email: " + e.getMessage(), e);
@@ -143,7 +183,7 @@ public class EmailService {
                 + "      Enter this code in ForgeAI to verify your Gmail address and activate your account. If you did not initiate this request, you can safely ignore this email."
                 + "    </p>"
                 + "    <div style='border-top:1px solid #1f2937;padding-top:16px;text-align:center;font-size:12px;color:#64748b;'>"
-                + "      &copy; 2026 ForgeAI Marketplace. All rights reserved."
+                + "      © 2026 ForgeAI Marketplace. All rights reserved."
                 + "    </div>"
                 + "  </div>"
                 + "</body>"
