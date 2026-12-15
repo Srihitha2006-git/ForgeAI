@@ -162,4 +162,31 @@ public class DeterministicKnowledgeRetrieverTest {
         List<KnowledgeItem> results = retriever.retrieve("ForgeAI store items policy knife skillet", 2);
         assertThat(results.size()).isLessThanOrEqualTo(2);
     }
+
+    @Test
+    @DisplayName("9. Highest-price / costly query retrieves products sorted by price descending")
+    public void testHighestPriceRetrieval() {
+        List<KnowledgeItem> results = retriever.retrieve("costly product in this platform");
+        assertThat(results).hasSize(2);
+        assertThat(results.get(0).getId()).isEqualTo("product-2"); // Chef Knife ₹2199.00
+        assertThat(results.get(1).getId()).isEqualTo("product-1"); // Cast Iron Skillet ₹1499.00
+    }
+
+    @Test
+    @DisplayName("10. Lowest-price / cheapest query retrieves products sorted by price ascending")
+    public void testLowestPriceRetrieval() {
+        List<KnowledgeItem> results = retriever.retrieve("cheapest product available");
+        assertThat(results).hasSize(2);
+        assertThat(results.get(0).getId()).isEqualTo("product-1"); // Cast Iron Skillet ₹1499.00
+        assertThat(results.get(1).getId()).isEqualTo("product-2"); // Chef Knife ₹2199.00
+    }
+
+    @Test
+    @DisplayName("11. General catalog overview query returns active catalog summary")
+    public void testCatalogOverviewRetrieval() {
+        List<KnowledgeItem> results = retriever.retrieve("what products do you sell");
+        assertThat(results).isNotEmpty();
+        assertThat(results.get(0).getId()).isEqualTo("catalog-overview");
+        assertThat(results.get(0).getContent()).contains("Cast Iron Skillet").contains("Chef Knife 8-Inch");
+    }
 }
