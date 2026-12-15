@@ -141,6 +141,7 @@ public class GeminiLlmClient implements LlmClient {
             }
 
             HttpResponse<String> response = null;
+            boolean retriedLastModelOn503 = false;
 
             for (int i = 0; i < modelsToTry.size(); i++) {
                 String candidateModel = modelsToTry.get(i);
@@ -199,8 +200,16 @@ public class GeminiLlmClient implements LlmClient {
                         }
                     }
                     throw new AiUpstreamException("Gemini returned empty or unexpected candidate format.");
-                } else if (response.statusCode() == 404 && i < modelsToTry.size() - 1) {
-                    // Model not found on current version; retry with next fallback candidate
+                } else if ((response.statusCode() == 404 || response.statusCode() == 503 || response.statusCode() == 500 || response.statusCode() == 502)
+                        && i < modelsToTry.size() - 1) {
+                    // Model unavailable or overloaded; try next fallback candidate
+                    log.warn("Gemini model={} returned HTTP {}, trying fallback model", candidateModel, response.statusCode());
+                    continue;
+                } else if (response.statusCode() == 503 && !retriedLastModelOn503) {
+                    retriedLastModelOn503 = true;
+                    log.warn("Gemini model={} returned HTTP 503, retrying once after 1s", candidateModel);
+                    Thread.sleep(1000L);
+                    i--;
                     continue;
                 } else {
                     break;
