@@ -151,6 +151,12 @@ export default function App() {
   };
 
   const handleAuthSuccess = (userData, tokenData) => {
+    if (tokenData) {
+      localStorage.setItem('token', tokenData);
+    }
+    if (userData) {
+      localStorage.setItem('user', JSON.stringify(userData));
+    }
     setUser(userData);
     setToken(tokenData);
     showToast(`Logged in successfully as ${userData.name}`);
