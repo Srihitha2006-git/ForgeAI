@@ -6,6 +6,8 @@ import com.forgeai.backend.dto.ChatMessageDto;
 import com.forgeai.backend.exception.AiConfigurationException;
 import com.forgeai.backend.exception.AiTimeoutException;
 import com.forgeai.backend.exception.AiUpstreamException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +21,8 @@ import java.util.*;
 
 @Component
 public class GeminiLlmClient implements LlmClient {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiLlmClient.class);
 
     private final String apiKey;
     private final String model;
@@ -40,7 +44,8 @@ public class GeminiLlmClient implements LlmClient {
         this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 45;
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(this.timeoutSeconds))
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(Math.min(this.timeoutSeconds, 15)))
                 .build();
     }
 
@@ -128,6 +133,9 @@ public class GeminiLlmClient implements LlmClient {
             if (!modelsToTry.contains("gemini-3.8-flash")) {
                 modelsToTry.add("gemini-3.8-flash");
             }
+            if (!modelsToTry.contains("gemini-3-flash-preview")) {
+                modelsToTry.add("gemini-3-flash-preview");
+            }
             if (!modelsToTry.contains("gemini-2.5-flash")) {
                 modelsToTry.add("gemini-2.5-flash");
             }
@@ -157,7 +165,11 @@ public class GeminiLlmClient implements LlmClient {
                         .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                         .build();
 
+                long startMs = System.currentTimeMillis();
+                log.info("Calling Gemini API model={} timeout={}s", candidateModel, timeoutSeconds);
                 response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                long elapsedMs = System.currentTimeMillis() - startMs;
+                log.info("Gemini API responded model={} status={} elapsed={}ms", candidateModel, response.statusCode(), elapsedMs);
 
                 if (response.statusCode() >= 200 && response.statusCode() < 300) {
                     JsonNode root = objectMapper.readTree(response.body());
@@ -218,6 +230,7 @@ public class GeminiLlmClient implements LlmClient {
                 throw new AiUpstreamException("Gemini API error (" + errorDetail + ")");
             }
         } catch (HttpTimeoutException e) {
+            log.error("Gemini API request timed out after {} seconds (model={}): {}", timeoutSeconds, model, e.getMessage());
             throw new AiTimeoutException("Gemini API request timed out after " + timeoutSeconds + " seconds.", e);
         } catch (AiConfigurationException | AiTimeoutException | AiUpstreamException e) {
             throw e;

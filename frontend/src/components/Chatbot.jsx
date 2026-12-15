@@ -187,7 +187,7 @@ export default function Chatbot({
       } else if (err.response?.status === 429) {
         displayError = 'Too many requests. Please wait a moment before sending another message.';
       } else if (err.response?.status === 504) {
-        displayError = 'AI service timed out. Please try again.';
+        displayError = serverMsg || 'AI service timed out. Please try again.';
       } else if (serverMsg) {
         displayError = serverMsg;
       }
