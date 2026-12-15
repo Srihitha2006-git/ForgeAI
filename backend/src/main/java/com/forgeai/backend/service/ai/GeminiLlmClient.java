@@ -127,32 +127,42 @@ public class GeminiLlmClient implements LlmClient {
             payload.put("contents", contents);
 
             // Models to attempt: primary model first, followed by resilient fallbacks if
-            // 404 occurs
+            // 404, 503, or timeout occurs
             List<String> modelsToTry = new ArrayList<>();
             modelsToTry.add(this.model);
-            if (!modelsToTry.contains("gemini-3.8-flash")) {
-                modelsToTry.add("gemini-3.8-flash");
-            }
-            if (!modelsToTry.contains("gemini-3-flash-preview")) {
-                modelsToTry.add("gemini-3-flash-preview");
-            }
-            if (!modelsToTry.contains("gemini-2.5-flash")) {
-                modelsToTry.add("gemini-2.5-flash");
+            for (String fallback : List.of(
+                    "gemini-3-flash-preview",
+                    "gemini-3.8-flash",
+                    "gemini-2.5-flash-lite",
+                    "gemini-2.5-flash",
+                    "gemini-flash-latest")) {
+                if (!modelsToTry.contains(fallback)) {
+                    modelsToTry.add(fallback);
+                }
             }
 
             HttpResponse<String> response = null;
-            boolean retriedLastModelOn503 = false;
+            HttpTimeoutException lastTimeoutException = null;
+            long deadlineMs = System.currentTimeMillis() + (timeoutSeconds * 1000L);
+            int perAttemptMaxSeconds = Math.max(10, Math.min(15, timeoutSeconds));
 
             for (int i = 0; i < modelsToTry.size(); i++) {
+                long remainingMs = deadlineMs - System.currentTimeMillis();
+                if (remainingMs <= 1000L) {
+                    break;
+                }
+                int attemptTimeoutSeconds = (int) Math.min(perAttemptMaxSeconds, Math.max(1L, remainingMs / 1000L));
                 String candidateModel = modelsToTry.get(i);
                 String endpoint = String.format("%s/v1beta/models/%s:generateContent", baseUrl, candidateModel);
 
-                // 3. Generation configuration (keep thinking low on Gemini 3 models for fast chat responses)
+                // 3. Generation configuration (keep thinking minimal/low for fast chat responses)
                 Map<String, Object> generationConfig = new LinkedHashMap<>();
                 generationConfig.put("temperature", 0.7);
                 generationConfig.put("maxOutputTokens", 2048);
                 if (candidateModel.startsWith("gemini-3")) {
                     generationConfig.put("thinkingConfig", Collections.singletonMap("thinkingLevel", "LOW"));
+                } else if (candidateModel.startsWith("gemini-2.5")) {
+                    generationConfig.put("thinkingConfig", Collections.singletonMap("thinkingBudget", 0));
                 }
                 payload.put("generationConfig", generationConfig);
 
@@ -162,13 +172,21 @@ public class GeminiLlmClient implements LlmClient {
                         .uri(URI.create(endpoint))
                         .header("Content-Type", "application/json")
                         .header("x-goog-api-key", apiKey)
-                        .timeout(Duration.ofSeconds(timeoutSeconds))
+                        .timeout(Duration.ofSeconds(attemptTimeoutSeconds))
                         .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                         .build();
 
                 long startMs = System.currentTimeMillis();
-                log.info("Calling Gemini API model={} timeout={}s", candidateModel, timeoutSeconds);
-                response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                log.info("Calling Gemini API model={} timeout={}s", candidateModel, attemptTimeoutSeconds);
+                try {
+                    response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                } catch (HttpTimeoutException e) {
+                    long elapsedMs = System.currentTimeMillis() - startMs;
+                    log.warn("Gemini model={} timed out after {}ms: {}", candidateModel, elapsedMs, e.getMessage());
+                    lastTimeoutException = e;
+                    response = null;
+                    continue;
+                }
                 long elapsedMs = System.currentTimeMillis() - startMs;
                 log.info("Gemini API responded model={} status={} elapsed={}ms", candidateModel, response.statusCode(), elapsedMs);
 
@@ -205,18 +223,15 @@ public class GeminiLlmClient implements LlmClient {
                     // Model unavailable or overloaded; try next fallback candidate
                     log.warn("Gemini model={} returned HTTP {}, trying fallback model", candidateModel, response.statusCode());
                     continue;
-                } else if (response.statusCode() == 503 && !retriedLastModelOn503) {
-                    retriedLastModelOn503 = true;
-                    log.warn("Gemini model={} returned HTTP 503, retrying once after 1s", candidateModel);
-                    Thread.sleep(1000L);
-                    i--;
-                    continue;
                 } else {
                     break;
                 }
             }
 
             if (response == null) {
+                if (lastTimeoutException != null) {
+                    throw lastTimeoutException;
+                }
                 throw new AiUpstreamException("No response received from Gemini API.");
             }
 
