@@ -29,12 +29,12 @@ public class GeminiLlmClient implements LlmClient {
 
     public GeminiLlmClient(
             @Value("${ai.gemini.api-key:}") String apiKey,
-            @Value("${ai.gemini.model:gemini-2.0-flash}") String model,
+            @Value("${ai.gemini.model:gemini-3.8-flash}") String model,
             @Value("${ai.gemini.base-url:https://generativelanguage.googleapis.com}") String baseUrl,
             @Value("${ai.chat.timeout-seconds:15}") int timeoutSeconds,
             ObjectMapper objectMapper) {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
-        this.model = (model != null && !model.trim().isEmpty()) ? model.trim() : "gemini-2.0-flash";
+        this.model = (model != null && !model.trim().isEmpty()) ? model.trim() : "gemini-3.8-flash";
         this.baseUrl = (baseUrl != null && !baseUrl.trim().isEmpty()) ? baseUrl.trim().replaceAll("/+$", "")
                 : "https://generativelanguage.googleapis.com";
         this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 15;
@@ -133,8 +133,8 @@ public class GeminiLlmClient implements LlmClient {
             // 404 occurs
             List<String> modelsToTry = new ArrayList<>();
             modelsToTry.add(this.model);
-            if (!modelsToTry.contains("gemini-2.0-flash")) {
-                modelsToTry.add("gemini-2.0-flash");
+            if (!modelsToTry.contains("gemini-3.8-flash")) {
+                modelsToTry.add("gemini-3.8-flash");
             }
             if (!modelsToTry.contains("gemini-2.5-flash")) {
                 modelsToTry.add("gemini-2.5-flash");

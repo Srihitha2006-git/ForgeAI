@@ -276,9 +276,9 @@ public class ChatIntegrationTest {
     }
 
     @Test
-    @DisplayName("9. Gemini client is configured with supported model (gemini-2.0-flash)")
+    @DisplayName("9. Gemini client is configured with supported model (gemini-3.8-flash)")
     public void testGeminiModelConfiguration() {
-        org.assertj.core.api.Assertions.assertThat(geminiLlmClient.getModel()).isEqualTo("gemini-2.0-flash");
+        org.assertj.core.api.Assertions.assertThat(geminiLlmClient.getModel()).isEqualTo("gemini-3.8-flash");
         org.assertj.core.api.Assertions.assertThat(geminiLlmClient.getBaseUrl()).contains("generativelanguage.googleapis.com");
     }
 
