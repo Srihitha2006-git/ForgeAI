@@ -31,13 +31,13 @@ public class GeminiLlmClient implements LlmClient {
             @Value("${ai.gemini.api-key:}") String apiKey,
             @Value("${ai.gemini.model:gemini-3.8-flash}") String model,
             @Value("${ai.gemini.base-url:https://generativelanguage.googleapis.com}") String baseUrl,
-            @Value("${ai.chat.timeout-seconds:15}") int timeoutSeconds,
+            @Value("${ai.chat.timeout-seconds:45}") int timeoutSeconds,
             ObjectMapper objectMapper) {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
         this.model = (model != null && !model.trim().isEmpty()) ? model.trim() : "gemini-3.8-flash";
         this.baseUrl = (baseUrl != null && !baseUrl.trim().isEmpty()) ? baseUrl.trim().replaceAll("/+$", "")
                 : "https://generativelanguage.googleapis.com";
-        this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 15;
+        this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 45;
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(this.timeoutSeconds))
@@ -121,14 +121,6 @@ public class GeminiLlmClient implements LlmClient {
 
             payload.put("contents", contents);
 
-            // 3. Generation configuration
-            Map<String, Object> generationConfig = new LinkedHashMap<>();
-            generationConfig.put("temperature", 0.7);
-            generationConfig.put("maxOutputTokens", 800);
-            payload.put("generationConfig", generationConfig);
-
-            String requestBody = objectMapper.writeValueAsString(payload);
-
             // Models to attempt: primary model first, followed by resilient fallbacks if
             // 404 occurs
             List<String> modelsToTry = new ArrayList<>();
@@ -141,11 +133,21 @@ public class GeminiLlmClient implements LlmClient {
             }
 
             HttpResponse<String> response = null;
-            String lastErrorDetail = null;
 
             for (int i = 0; i < modelsToTry.size(); i++) {
                 String candidateModel = modelsToTry.get(i);
                 String endpoint = String.format("%s/v1beta/models/%s:generateContent", baseUrl, candidateModel);
+
+                // 3. Generation configuration (keep thinking low on Gemini 3 models for fast chat responses)
+                Map<String, Object> generationConfig = new LinkedHashMap<>();
+                generationConfig.put("temperature", 0.7);
+                generationConfig.put("maxOutputTokens", 2048);
+                if (candidateModel.startsWith("gemini-3")) {
+                    generationConfig.put("thinkingConfig", Collections.singletonMap("thinkingLevel", "LOW"));
+                }
+                payload.put("generationConfig", generationConfig);
+
+                String requestBody = objectMapper.writeValueAsString(payload);
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(endpoint))
@@ -162,9 +164,21 @@ public class GeminiLlmClient implements LlmClient {
                     JsonNode candidates = root.path("candidates");
                     if (candidates.isArray() && !candidates.isEmpty()) {
                         JsonNode candidate = candidates.get(0);
-                        JsonNode textNode = candidate.path("content").path("parts").get(0).path("text");
-                        if (!textNode.isMissingNode() && !textNode.asText().trim().isEmpty()) {
-                            return textNode.asText().trim();
+                        JsonNode partsNode = candidate.path("content").path("parts");
+                        StringBuilder replyText = new StringBuilder();
+                        if (partsNode.isArray()) {
+                            for (JsonNode part : partsNode) {
+                                if (part.path("thought").asBoolean(false)) {
+                                    continue;
+                                }
+                                String partText = part.path("text").asText("");
+                                if (!partText.isBlank()) {
+                                    replyText.append(partText);
+                                }
+                            }
+                        }
+                        if (!replyText.toString().trim().isEmpty()) {
+                            return replyText.toString().trim();
                         }
                         JsonNode finishReason = candidate.path("finishReason");
                         if (!finishReason.isMissingNode()) {
