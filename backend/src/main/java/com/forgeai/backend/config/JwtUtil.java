@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Base64;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -11,7 +12,7 @@ import javax.crypto.spec.SecretKeySpec;
 @Component
 public class JwtUtil {
     private static final String DEFAULT_SECRET = "ForgeAISuperSecretKeyForJWTAuthTokenGeneration2026!";
-    private static String secret = System.getenv("JWT_SECRET") != null && !System.getenv("JWT_SECRET").isBlank()
+    private static volatile String secret = System.getenv("JWT_SECRET") != null && !System.getenv("JWT_SECRET").isBlank()
             ? System.getenv("JWT_SECRET")
             : DEFAULT_SECRET;
     private static final String HEADER = "{\"alg\":\"HS256\",\"typ\":\"JWT\"}";
@@ -85,7 +86,9 @@ public class JwtUtil {
         try {
             String signatureInput = encodedHeader + "." + encodedPayload;
             String expectedSignature = hmacSha256(signatureInput, secret);
-            if (!expectedSignature.equals(signature)) {
+            if (!MessageDigest.isEqual(
+                    expectedSignature.getBytes(StandardCharsets.UTF_8),
+                    signature.getBytes(StandardCharsets.UTF_8))) {
                 return null;
             }
             

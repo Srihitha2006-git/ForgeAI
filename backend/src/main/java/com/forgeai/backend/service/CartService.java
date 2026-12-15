@@ -67,7 +67,7 @@ public class CartService {
         );
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CartResponse getCartForUser(Long userId) {
         if (userId == null) {
             throw new IllegalArgumentException("User ID is required.");

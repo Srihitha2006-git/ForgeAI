@@ -1,5 +1,6 @@
 package com.forgeai.backend.config;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -47,6 +48,10 @@ public class SecurityConfig {
                             response.getWriter().write("{\"error\": \"Forbidden: Access denied.\"}");
                         }))
                 .authorizeHttpRequests(auth -> auth
+                        // Allow internal error/async dispatches so server errors are not masked as 401
+                        .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
+                        .requestMatchers("/error").permitAll()
+
                         // Public authentication endpoints
                         .requestMatchers("/api/auth/**").permitAll()
 

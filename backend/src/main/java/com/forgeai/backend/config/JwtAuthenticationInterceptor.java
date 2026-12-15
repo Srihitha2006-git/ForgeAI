@@ -29,16 +29,18 @@ public class JwtAuthenticationInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        String token = authHeader.substring(7);
-        Long userId = JwtUtil.validateTokenAndGetUserId(token);
-        if (userId == null) {
+        String token = authHeader.substring(7).trim();
+        JwtUtil.JwtClaims claims = JwtUtil.validateTokenAndGetClaims(token);
+        if (claims == null || claims.getUserId() == null) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             response.setContentType("application/json");
             response.getWriter().write("{\"error\": \"Unauthorized: Token expired or invalid.\"}");
             return false;
         }
 
-        request.setAttribute("authenticatedUserId", userId);
+        request.setAttribute("authenticatedUserId", claims.getUserId());
+        request.setAttribute("authenticatedUserRole", claims.getRole());
+        request.setAttribute("authenticatedUserEmail", claims.getEmail());
         return true;
     }
 }

@@ -26,15 +26,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String token = authHeader.substring(7).trim();
             JwtUtil.JwtClaims claims = JwtUtil.validateTokenAndGetClaims(token);
 
-            if (claims != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                String role = claims.getRole();
+            if (claims != null) {
+                String rawRole = claims.getRole();
+                String role = (rawRole != null && !rawRole.isBlank()) ? rawRole.trim().toUpperCase() : "CUSTOMER";
                 String authorityName = role.startsWith("ROLE_") ? role : "ROLE_" + role;
-                SimpleGrantedAuthority authority = new SimpleGrantedAuthority(authorityName);
 
-                UsernamePasswordAuthenticationToken authenticationToken =
-                        new UsernamePasswordAuthenticationToken(claims.getEmail(), null, Collections.singletonList(authority));
+                if (SecurityContextHolder.getContext().getAuthentication() == null) {
+                    SimpleGrantedAuthority authority = new SimpleGrantedAuthority(authorityName);
 
-                SecurityContextHolder.getContext().setAuthentication(authenticationToken);
+                    UsernamePasswordAuthenticationToken authenticationToken =
+                            new UsernamePasswordAuthenticationToken(claims.getEmail(), null, Collections.singletonList(authority));
+
+                    SecurityContextHolder.getContext().setAuthentication(authenticationToken);
+                }
 
                 // Preserve attributes expected by existing controllers
                 request.setAttribute("authenticatedUserId", claims.getUserId());
